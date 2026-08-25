@@ -7,6 +7,7 @@ const { protect } = require('../../shared/middlewares/auth.middleware');
 // Public OTP auth endpoints
 router.post('/send-otp', authController.sendOtp);
 router.post('/verify-otp', authController.verifyOtp);
+router.post('/login', authController.login);
 
 // Authenticated user endpoints
 router.post('/complete-profile', protect, authController.completeProfile);

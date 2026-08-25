@@ -5,7 +5,7 @@ const sendOtp = async (req, res, next) => {
   try {
     const { phoneNumber, isRegister } = req.body;
     const rawOtp = await authService.sendOtp(phoneNumber, isRegister);
-    
+
     // In development or test, we return the raw OTP in response so client tests can use it
     const responseData = {};
     if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
@@ -30,6 +30,9 @@ const verifyOtp = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Verification successful',
+      token: result.token,
+      user: result.user,
+      isNewUser: result.isNewUser,
       data: {
         token: result.token,
         user: result.user,
@@ -71,9 +74,30 @@ const getMe = async (req, res, next) => {
   }
 };
 
+const login = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+    const result = await authService.loginWithEmail(email, password);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Login successful',
+      token: result.token,
+      user: result.user,
+      data: {
+        token: result.token,
+        user: result.user
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   sendOtp,
   verifyOtp,
   completeProfile,
-  getMe
+  getMe,
+  login
 };

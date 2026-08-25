@@ -1,18 +1,20 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Users, 
+import {
+  LayoutDashboard,
+  Users,
   UserCheck,
-  Car, 
-  FileCheck, 
-  CalendarCheck, 
-  CreditCard, 
-  BarChart3, 
+  Car,
+  FileCheck,
+  CalendarCheck,
+  CreditCard,
+  BarChart3,
   Settings,
   ChevronLeft,
   ChevronRight,
   X,
-  LogOut
+  LogOut,
+  FileText,
+  HelpCircle
 } from 'lucide-react';
 import authService from '../../services/authService';
 
@@ -29,6 +31,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, mobileOpen, setMobileOpen }) => 
     { path: '/bookings', label: 'Bookings', icon: CalendarCheck },
     { path: '/payments', label: 'Payments', icon: CreditCard },
     { path: '/reports', label: 'Reports', icon: BarChart3 },
+    { path: '/policies', label: 'Policies', icon: FileText },
+    { path: '/support', label: 'Support Contacts', icon: HelpCircle },
     { path: '/settings', label: 'Settings', icon: Settings },
   ];
 
@@ -43,7 +47,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, mobileOpen, setMobileOpen }) => 
     <>
       {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 lg:hidden transition-opacity"
           onClick={() => setMobileOpen(false)}
         />

@@ -15,6 +15,8 @@ const Bookings = lazy(() => import('../pages/bookings/Bookings'));
 const Payments = lazy(() => import('../pages/payments/Payments'));
 const Reports = lazy(() => import('../pages/reports/Reports'));
 const Settings = lazy(() => import('../pages/settings/Settings'));
+const Policies = lazy(() => import('../pages/policies/Policies'));
+const Support = lazy(() => import('../pages/support/Support'));
 const TestShell = lazy(() => import('../pages/test/TestShell'));
 
 const ProtectedRoute = () => {
@@ -51,6 +53,8 @@ const AppRoutes = () => {
           <Route path="bookings" element={<Bookings />} />
           <Route path="payments" element={<Payments />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="policies" element={<Policies />} />
+          <Route path="support" element={<Support />} />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

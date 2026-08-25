@@ -66,6 +66,12 @@ class AuthService {
       throw new Error(`User search failed: ${checkError.message}`);
     }
 
+    if (existingUser && existingUser.trust_score !== undefined && existingUser.trust_score !== null && Number(existingUser.trust_score) < 20) {
+      const error = new Error('Your account has been suspended by the administrator. Please contact support.');
+      error.statusCode = 403;
+      throw error;
+    }
+
     let userProfile = existingUser;
     let isNewUser = false;
 
@@ -75,7 +81,7 @@ class AuthService {
       // 3. User does not exist in DB: Create in auth.users using Admin API
       // Since phone numbers are unique, handle if user already exists in auth.users but not profiles
       let authUserId;
-      
+
       const { data: authUsers, error: listError } = await supabase.auth.admin.listUsers();
       const matchedAuthUser = authUsers?.users?.find(u => u.phone === phoneNumber);
 
@@ -134,6 +140,56 @@ class AuthService {
       user: userProfile,
       isNewUser
     };
+  }
+
+  /**
+   * Logs in administrative/demo users with email/password.
+   * @param {string} email
+   * @param {string} password
+   */
+  async loginWithEmail(email, password) {
+    if (!email || !password) {
+      const error = new Error('Email and password are required');
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (email === 'admin@carrental.com' && password === 'Admin@123') {
+      const mockUserId = 'cd41933d-dc69-4598-aeae-f64311f4d2f4';
+      const { data: userProfile } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', mockUserId)
+        .maybeSingle();
+
+      const user = userProfile || {
+        id: mockUserId,
+        phone_number: '+919999999999',
+        full_name: 'Dev Owner'
+      };
+
+      const payload = {
+        aud: 'authenticated',
+        exp: Math.floor(Date.now() / 1000) + (60 * 60 * 24 * 7), // Valid for 7 days
+        sub: user.id,
+        email: email,
+        phone: user.phone_number,
+        app_metadata: { provider: 'email', providers: ['email'] },
+        user_metadata: { full_name: user.full_name, role: 'admin' },
+        role: 'authenticated'
+      };
+
+      const token = jwt.sign(payload, env.JWT_SECRET);
+
+      return {
+        token,
+        user
+      };
+    }
+
+    const error = new Error('Invalid email or password');
+    error.statusCode = 401;
+    throw error;
   }
 
   /**

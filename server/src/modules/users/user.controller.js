@@ -1,4 +1,5 @@
 const { supabase } = require('../../config/supabase');
+const whatsappService = require('../../services/whatsappService');
 
 const getAllUsers = async (req, res, next) => {
   try {
@@ -137,7 +138,13 @@ const createUser = async (req, res, next) => {
 const updateUser = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { name, phone, status } = req.body;
+    const { name, phone, status, reason } = req.body;
+
+    const { data: userBefore } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
 
     const updates = {};
     if (name !== undefined) updates.full_name = name;
@@ -154,6 +161,15 @@ const updateUser = async (req, res, next) => {
       .single();
 
     if (error) throw error;
+
+    const wasBlocked = userBefore && Number(userBefore.trust_score || 0) < 20;
+    const isNowBlocked = Number(profile.trust_score || 0) < 20;
+
+    if (isNowBlocked && !wasBlocked && profile.phone_number) {
+      const blockReason = reason || 'Violation of community guidelines';
+      const message = `Hello ${profile.full_name || 'User'}, your account has been suspended by the Administrator. Reason: ${blockReason}. Please contact support for more details.`;
+      await whatsappService.sendNotification(profile.phone_number, message);
+    }
 
     return res.status(200).json({
       success: true,
@@ -190,6 +206,16 @@ const deleteUser = async (req, res, next) => {
 const blockUser = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { reason } = req.body;
+
+    const { data: userBefore, error: fetchError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchError) throw fetchError;
+
     const { data: profile, error } = await supabase
       .from('users')
       .update({ trust_score: 0 })
@@ -198,6 +224,12 @@ const blockUser = async (req, res, next) => {
       .single();
 
     if (error) throw error;
+
+    if (userBefore && userBefore.phone_number) {
+      const blockReason = reason || 'Violation of community policies';
+      const message = `Hello ${userBefore.full_name || 'User'}, your account has been blocked by the Administrator. Reason: ${blockReason}. Please contact support for more details.`;
+      await whatsappService.sendNotification(userBefore.phone_number, message);
+    }
 
     return res.status(200).json({
       success: true,

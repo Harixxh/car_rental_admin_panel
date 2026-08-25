@@ -16,10 +16,10 @@ import carService from '../../services/carService';
 import bookingService from '../../services/bookingService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { formatINR, formatDate, formatVisualId } from '../../utils/formatters';
-import { 
-  Users as UsersIcon, UserCheck, UserX, UserPlus, 
-  Eye, Ban, Check, X, Edit2, Trash2, Plus, Calendar, 
-  Mail 
+import {
+  Users as UsersIcon, UserCheck, UserX, UserPlus,
+  Eye, Ban, Check, X, Edit2, Trash2, Plus, Calendar,
+  Mail, Car, TrendingUp
 } from 'lucide-react';
 
 const statusOptions = [
@@ -37,9 +37,12 @@ const dateOptions = [
 
 const Users = () => {
   const [users, setUsers] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  
+  const [activeModalTab, setActiveModalTab] = useState('bookings'); // 'bookings' | 'vehicles' | 'rentals'
+
   // Dialog and Modal states
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -72,21 +75,28 @@ const Users = () => {
     const controller = new AbortController();
     let isMounted = true;
 
-    const fetchUsers = async () => {
+    const loadData = async () => {
       try {
-        const response = await userService.getAllUsers({ signal: controller.signal });
+        const [usersRes, bookingsRes, carsRes] = await Promise.all([
+          userService.getAllUsers({ signal: controller.signal }),
+          bookingService.getAllBookings({ signal: controller.signal }),
+          carService.getAllCars({ signal: controller.signal })
+        ]);
         if (isMounted) {
-          setUsers(response.data || response || []);
+          setUsers(usersRes.data || usersRes || []);
+          setBookings(bookingsRes.data || bookingsRes || []);
+          setCars(carsRes.data || carsRes || []);
           setError('');
         }
-      } catch {
-        if (isMounted) setError('Failed to load users');
+      } catch (err) {
+        if (isMounted) setError('Failed to load users or related portal data');
+        console.error(err);
       } finally {
         if (isMounted) setLoading(false);
       }
     };
 
-    fetchUsers();
+    loadData();
     return () => {
       isMounted = false;
       controller.abort();
@@ -111,7 +121,8 @@ const Users = () => {
       name: user.name || '',
       phone: user.phone || '',
       city: user.city || '',
-      status: user.status || 'active'
+      status: user.status || 'active',
+      reason: ''
     });
     setShowFormModal(true);
   }, []);
@@ -135,8 +146,12 @@ const Users = () => {
         showToast('User created successfully');
       }
     } else if (formMode === 'edit' && selectedUser) {
-      await userService.updateUser(selectedUser.id, formData);
-      setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, ...formData } : u));
+      const dataToSubmit = { ...formData };
+      if (dataToSubmit.status !== 'blocked') {
+        delete dataToSubmit.reason;
+      }
+      await userService.updateUser(selectedUser.id, dataToSubmit);
+      setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, ...dataToSubmit } : u));
       showToast('User updated successfully');
     }
     setShowFormModal(false);
@@ -163,10 +178,11 @@ const Users = () => {
 
   const handleViewUser = useCallback((user) => {
     setSelectedUser(user);
+    setActiveModalTab('bookings');
     setShowDetailModal(true);
   }, []);
 
-  const handleConfirmAction = useCallback(async () => {
+  const handleConfirmAction = useCallback(async (reason) => {
     if (!selectedUser) return;
     const targetId = selectedUser.id;
     const targetAction = actionType;
@@ -175,26 +191,26 @@ const Users = () => {
 
     if (targetAction === 'delete') {
       setUsers(prev => prev.filter(u => u.id !== targetId));
+      await userService.deleteUser(targetId);
       if (selectedUser.accountType === 'host') {
         showToast('Host removed from the list');
       } else {
-        await userService.deleteUser(targetId);
         showToast('User deleted successfully');
       }
     } else if (targetAction === 'block') {
       setUsers(prev => prev.map(u => u.id === targetId ? { ...u, status: 'blocked' } : u));
+      await userService.blockUser(targetId, reason);
       if (selectedUser.accountType === 'host') {
         showToast('Host account marked as blocked');
       } else {
-        await userService.blockUser(targetId);
         showToast('User account blocked');
       }
     } else if (targetAction === 'unblock') {
       setUsers(prev => prev.map(u => u.id === targetId ? { ...u, status: 'active' } : u));
+      await userService.unblockUser(targetId);
       if (selectedUser.accountType === 'host') {
         showToast('Host account restored');
       } else {
-        await userService.unblockUser(targetId);
         showToast('User account activated');
       }
     }
@@ -242,8 +258,8 @@ const Users = () => {
   }, [users]);
 
   const columns = useMemo(() => [
-    { 
-      header: 'Account', 
+    {
+      header: 'Account',
       render: (user) => (
         <div className="flex items-center space-x-3">
           <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-sm shrink-0 ring-1 ring-blue-200">
@@ -267,24 +283,24 @@ const Users = () => {
     { header: 'Email', accessor: 'email' },
     { header: 'Phone', accessor: 'phone' },
     { header: 'Registered On', render: (u) => formatDate(u.created_at || u.registrationDate) },
-    { 
-      header: 'Bookings', 
+    {
+      header: 'Bookings',
       render: (user) => (
         <span className="font-semibold text-slate-900">
           {user.bookingCount || user.bookingsCount || 0}
         </span>
       )
     },
-    { 
-      header: 'Amount', 
+    {
+      header: 'Amount',
       render: (user) => (
         <span className="font-semibold text-slate-900">
           {formatINR(user.totalSpent || (user.bookingCount ? user.bookingCount * 4200 : 0))}
         </span>
       )
     },
-    { 
-      header: 'Status', 
+    {
+      header: 'Status',
       render: (user) => <StatusBadge status={user.status} />
     },
     {
@@ -439,9 +455,9 @@ const Users = () => {
           }
         />
       ) : (
-        <DataTable 
-          data={filteredUsers} 
-          columns={columns} 
+        <DataTable
+          data={filteredUsers}
+          columns={columns}
           searchable={false}
           pagination={true}
           pageSize={10}
@@ -496,6 +512,22 @@ const Users = () => {
             </select>
           </div>
 
+          {formData.status === 'blocked' && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5 animate-slide-in">
+                Block Reason / WhatsApp Message
+              </label>
+              <textarea
+                value={formData.reason || ''}
+                onChange={(e) => setFormData(prev => ({ ...prev, reason: e.target.value }))}
+                placeholder="Describe reason for blocking this user (sent via WhatsApp)..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white animate-slide-in"
+                rows={3}
+                required
+              />
+            </div>
+          )}
+
           <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
             <Button variant="secondary" type="button" onClick={() => setShowFormModal(false)}>
               Cancel
@@ -524,7 +556,7 @@ const Users = () => {
         isOpen={showDetailModal}
         onClose={() => setShowDetailModal(false)}
         title="User Profile & Activity"
-        size="2xl"
+        size="3xl"
       >
         {selectedUser && (
           <div className="space-y-5">
@@ -570,45 +602,209 @@ const Users = () => {
               </div>
             </div>
 
-            {/* Booking History Section */}
-            <div>
-              <h4 className="text-sm font-semibold font-display text-slate-900 mb-2.5 flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-blue-600" />
-                {selectedUser.accountType === 'host' ? 'Listed Vehicles' : 'Recent Trip Reservations'}
-              </h4>
-              <div className="border border-slate-100 rounded-xl overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-100">
-                    <tr>
-                      <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase">Booking ID</th>
-                      <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase">Vehicle</th>
-                      <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase">Period</th>
-                      <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase">Amount</th>
-                      <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {(selectedUser.bookingHistory && selectedUser.bookingHistory.length > 0) ? (
-                      selectedUser.bookingHistory.map((bk, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50">
-                          <td className="py-2 px-3 font-mono font-medium text-slate-900">{formatVisualId(bk.id, 'booking', i)}</td>
-                          <td className="py-2 px-3 font-medium text-slate-800">{bk.car}</td>
-                          <td className="py-2 px-3 text-slate-600">{bk.dates}</td>
-                          <td className="py-2 px-3 font-semibold text-slate-900">{formatINR(bk.amount)}</td>
-                          <td className="py-2 px-3"><StatusBadge status={bk.status} size="sm" /></td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-6 text-center text-slate-400">
-                          No activity found for this account.
-                        </td>
-                      </tr>
+            {/* Activity and Details Area */}
+            {(() => {
+              const userBookings = bookings.filter(b => b.renter_id === selectedUser.id);
+              const hostedCars = cars.filter(c => c.owner_id === selectedUser.id);
+              const rcvdBookings = bookings.filter(b => b.vehicle_id ? cars.some(car => car.id === b.vehicle_id && car.owner_id === selectedUser.id) : b.vehicle?.owner_id === selectedUser.id);
+
+              return (
+                <div className="space-y-4">
+                  {/* Tab Navigation for Hosts */}
+                  {selectedUser.accountType === 'host' && (
+                    <div className="flex border-b border-slate-100 text-sm font-medium gap-6">
+                      <button
+                        onClick={() => setActiveModalTab('bookings')}
+                        className={`pb-2.5 border-b-2 transition-all ${activeModalTab === 'bookings'
+                          ? 'border-blue-600 text-blue-600 font-semibold'
+                          : 'border-transparent text-slate-500 hover:text-slate-900'
+                          }`}
+                      >
+                        Trips Taken ({userBookings.length})
+                      </button>
+                      <button
+                        onClick={() => setActiveModalTab('vehicles')}
+                        className={`pb-2.5 border-b-2 transition-all ${activeModalTab === 'vehicles'
+                          ? 'border-blue-600 text-blue-600 font-semibold'
+                          : 'border-transparent text-slate-500 hover:text-slate-900'
+                          }`}
+                      >
+                        Hosted Vehicles ({hostedCars.length})
+                      </button>
+                      <button
+                        onClick={() => setActiveModalTab('rentals')}
+                        className={`pb-2.5 border-b-2 transition-all ${activeModalTab === 'rentals'
+                          ? 'border-blue-600 text-blue-600 font-semibold'
+                          : 'border-transparent text-slate-500 hover:text-slate-900'
+                          }`}
+                      >
+                        Rentals Received ({rcvdBookings.length})
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Tab Content */}
+                  <div>
+                    {activeModalTab === 'bookings' && (
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-semibold text-slate-500 uppercase flex items-center gap-1.5 mb-1">
+                          <Calendar className="h-3.5 w-3.5 text-blue-600" />
+                          Trip Reservations ({userBookings.length})
+                        </h4>
+                        <div className="border border-slate-100 rounded-xl overflow-x-auto">
+                          <table className="w-full text-xs min-w-[600px]">
+                            <thead className="bg-slate-50 border-b border-slate-100">
+                              <tr>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Booking ID</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Vehicle</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Period</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Amount</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-50">
+                              {userBookings.length > 0 ? (
+                                userBookings.map((bk, i) => (
+                                  <tr key={i} className="hover:bg-slate-50/50">
+                                    <td className="py-2 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">
+                                      {bk.id?.slice(0, 8).toUpperCase() || formatVisualId(bk.id, 'booking', i)}
+                                    </td>
+                                    <td className="py-2 px-3 font-medium text-slate-800 whitespace-nowrap">
+                                      {bk.car_name || bk.car || (bk.vehicle ? `${bk.vehicle.brand} ${bk.vehicle.model}` : 'Vehicle')}
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                                      {bk.start_date || bk.dates} to {bk.end_date}
+                                    </td>
+                                    <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                                      {formatINR(bk.amount || bk.total_price || 0)}
+                                    </td>
+                                    <td className="py-2 px-3 whitespace-nowrap">
+                                      <StatusBadge status={bk.status || bk.booking_status} size="sm" />
+                                    </td>
+                                  </tr>
+                                ))
+                              ) : (
+                                <tr>
+                                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                                    No trips found for this user.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
                     )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+
+                    {activeModalTab === 'vehicles' && selectedUser.accountType === 'host' && (
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-semibold text-slate-500 uppercase flex items-center gap-1.5 mb-1">
+                          <Car className="h-3.5 w-3.5 text-blue-600" />
+                          Hosted Cars ({hostedCars.length})
+                        </h4>
+                        <div className="border border-slate-100 rounded-xl overflow-x-auto">
+                          <table className="w-full text-xs min-w-[600px]">
+                            <thead className="bg-slate-50 border-b border-slate-100">
+                              <tr>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Car ID</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Model</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Reg Number</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Daily Price</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-50">
+                              {hostedCars.length > 0 ? (
+                                hostedCars.map((car, i) => (
+                                  <tr key={i} className="hover:bg-slate-50/50">
+                                    <td className="py-2 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">
+                                      {car.id?.slice(0, 8).toUpperCase() || formatVisualId(car, 'car', i)}
+                                    </td>
+                                    <td className="py-2 px-3 font-medium text-slate-800 whitespace-nowrap">
+                                      {car.brand} {car.model}
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                                      {car.registration_number || car.rc_number || '—'}
+                                    </td>
+                                    <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                                      {formatINR(car.pricePerDay || car.dailyPrice || 0)}/day
+                                    </td>
+                                    <td className="py-2 px-3 whitespace-nowrap">
+                                      <StatusBadge status={car.status || 'under_review'} size="sm" />
+                                    </td>
+                                  </tr>
+                                ))
+                              ) : (
+                                <tr>
+                                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                                    No hosted vehicles found for this host.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeModalTab === 'rentals' && selectedUser.accountType === 'host' && (
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-semibold text-slate-500 uppercase flex items-center gap-1.5 mb-1">
+                          <TrendingUp className="h-3.5 w-3.5 text-blue-600" />
+                          Rentals Received ({rcvdBookings.length})
+                        </h4>
+                        <div className="border border-slate-100 rounded-xl overflow-x-auto">
+                          <table className="w-full text-xs min-w-[600px]">
+                            <thead className="bg-slate-50 border-b border-slate-100">
+                              <tr>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Booking ID</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Vehicle</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Renter</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Period</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Earnings</th>
+                                <th className="text-left py-2 px-3 text-slate-500 font-semibold uppercase whitespace-nowrap">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-50">
+                              {rcvdBookings.length > 0 ? (
+                                rcvdBookings.map((bk, i) => (
+                                  <tr key={i} className="hover:bg-slate-50/50">
+                                    <td className="py-2 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">
+                                      {bk.id?.slice(0, 8).toUpperCase() || formatVisualId(bk.id, 'booking', i)}
+                                    </td>
+                                    <td className="py-2 px-3 font-medium text-slate-800 whitespace-nowrap">
+                                      {bk.car_name || bk.car || (bk.vehicle ? `${bk.vehicle.brand} ${bk.vehicle.model}` : 'Vehicle')}
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                                      {bk.customer_name || bk.user || 'Customer'}
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-500 font-mono whitespace-nowrap">
+                                      {bk.start_date || bk.dates} to {bk.end_date}
+                                    </td>
+                                    <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                                      {formatINR(bk.amount || bk.total_price || 0)}
+                                    </td>
+                                    <td className="py-2 px-3 whitespace-nowrap">
+                                      <StatusBadge status={bk.status || bk.booking_status} size="sm" />
+                                    </td>
+                                  </tr>
+                                ))
+                              ) : (
+                                <tr>
+                                  <td colSpan={6} className="py-6 text-center text-slate-400">
+                                    No hire orders received yet.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex justify-end space-x-3 pt-3 border-t border-slate-100">
               <Button variant="secondary" onClick={() => { setShowDetailModal(false); handleOpenEditModal(selectedUser); }}>

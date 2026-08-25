@@ -7,10 +7,10 @@ import LineChart from '../../components/charts/LineChart';
 import BarChart from '../../components/charts/BarChart';
 import dashboardService from '../../services/dashboardService';
 import { formatINR, formatINRCompact } from '../../utils/formatters';
-import { 
-  Users, UserCircle, Car, FileText, Calendar, 
-  CheckCircle, XCircle, Clock, Download, 
-  IndianRupee, ShieldCheck 
+import {
+  Users, UserCircle, Car, FileText, Calendar,
+  CheckCircle, XCircle, Clock, Download,
+  IndianRupee, ShieldCheck
 } from 'lucide-react';
 
 const Dashboard = () => {
@@ -23,7 +23,7 @@ const Dashboard = () => {
 
     const loadStats = async () => {
       try {
-        const res = await dashboardService.getDashboardStats({  });
+        const res = await dashboardService.getDashboardStats({});
         if (isMounted && res.data) {
           setDashboardData(res.data);
         }
@@ -54,32 +54,9 @@ const Dashboard = () => {
     ...(dashboardData?.stats || {})
   };
 
-  const bookingTrends = dashboardData?.bookingTrends || [
-    { month: 'Jan', bookings: 120, revenue: 380000 },
-    { month: 'Feb', bookings: 145, revenue: 490000 },
-    { month: 'Mar', bookings: 190, revenue: 620000 },
-    { month: 'Apr', bookings: 175, revenue: 580000 },
-    { month: 'May', bookings: 210, revenue: 740000 },
-    { month: 'Jun', bookings: 260, revenue: 1035000 },
-  ];
-
-  const userGrowth = dashboardData?.userGrowth || [
-    { month: 'Jan', users: 120 },
-    { month: 'Feb', users: 145 },
-    { month: 'Mar', users: 178 },
-    { month: 'Apr', users: 201 },
-    { month: 'May', users: 234 },
-    { month: 'Jun', users: 267 },
-  ];
-
-  const carRegistration = dashboardData?.carRegistration || [
-    { month: 'Jan', cars: 15 },
-    { month: 'Feb', cars: 22 },
-    { month: 'Mar', cars: 18 },
-    { month: 'Apr', cars: 25 },
-    { month: 'May', cars: 20 },
-    { month: 'Jun', cars: 28 },
-  ];
+  const bookingTrends = dashboardData?.bookingTrends || [];
+  const userGrowth = dashboardData?.userGrowth || [];
+  const carRegistration = dashboardData?.carRegistration || [];
 
   const bookingLineSeries = useMemo(() => [
     { key: 'bookings', name: 'Monthly Bookings', color: '#f59e0b' }
@@ -279,11 +256,11 @@ const Dashboard = () => {
               ₹ INR
             </span>
           </div>
-          <BarChart 
-            data={bookingTrends} 
-            dataKey="month" 
-            series={revenueBarSeries} 
-            height={260} 
+          <BarChart
+            data={bookingTrends}
+            dataKey="month"
+            series={revenueBarSeries}
+            height={260}
             valueFormatter={(v) => formatINRCompact(v)}
           />
         </Card>
