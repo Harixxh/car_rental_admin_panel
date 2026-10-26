@@ -16,7 +16,7 @@ This is the complete Express-based REST API for a peer-to-peer car rental mobile
 Create a `.env` file in the `/server` directory:
 
 ```env
-PORT=3000
+PORT=4000
 SUPABASE_URL=https://your-project-id.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key-bypasses-rls
 JWT_SECRET=your-supabase-jwt-secret-from-dashboard-settings
