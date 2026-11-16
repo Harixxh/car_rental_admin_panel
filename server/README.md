@@ -2,7 +2,7 @@
 
 This is the complete Express-based REST API for a peer-to-peer car rental mobile app, integrated with **Supabase (PostgreSQL + Auth)** using `@supabase/supabase-js`.
 
-## Tech Stack & Architecture
+## Stack & Architecture
 - **Runtime**: Node.js (Express)
 - **Database**: Supabase PostgreSQL + Auth
 - **ORM & Data Client**: Supabase JS SDK (`@supabase/supabase-js`)
